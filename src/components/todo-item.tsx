@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Pencil, Trash2 } from "lucide-react"
+import { GripVertical, Pencil } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -10,12 +10,23 @@ import type { Todo } from "@/lib/todo-store"
 
 interface TodoItemProps {
   todo: Todo
+  isDragging: boolean
   onToggle: (id: string) => void
-  onDelete: (id: string) => void
   onRename: (id: string, title: string) => void
+  onDragStart: (id: string) => void
+  onDragEnd: () => void
+  onDropOn: (id: string, placeAfter: boolean) => void
 }
 
-function TodoItem({ todo, onToggle, onDelete, onRename }: TodoItemProps) {
+function TodoItem({
+  todo,
+  isDragging,
+  onToggle,
+  onRename,
+  onDragStart,
+  onDragEnd,
+  onDropOn,
+}: TodoItemProps) {
   const [editing, setEditing] = React.useState(false)
   const [draft, setDraft] = React.useState(todo.title)
   const editRef = React.useRef<HTMLDivElement>(null)
@@ -45,7 +56,28 @@ function TodoItem({ todo, onToggle, onDelete, onRename }: TodoItemProps) {
   }
 
   return (
-    <li className="group flex items-center gap-3 px-2 py-2.5 transition-colors hover:bg-muted/50">
+    <li
+      draggable={!editing}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move"
+        e.dataTransfer.setData("text/plain", todo.id)
+        onDragStart(todo.id)
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={(e) => {
+        e.preventDefault()
+        e.dataTransfer.dropEffect = "move"
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        const rect = e.currentTarget.getBoundingClientRect()
+        onDropOn(todo.id, e.clientY > rect.top + rect.height / 2)
+      }}
+      className={`group flex cursor-grab items-center gap-2 px-2 py-2.5 transition-colors hover:bg-muted/50 active:cursor-grabbing ${
+        isDragging ? "opacity-40" : ""
+      }`}
+    >
+      <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50" />
       <Checkbox
         checked={todo.completed}
         onCheckedChange={() => onToggle(todo.id)}
@@ -87,16 +119,6 @@ function TodoItem({ todo, onToggle, onDelete, onRename }: TodoItemProps) {
           </Button>
         </>
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Delete task"
-        className="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
-        onClick={() => onDelete(todo.id)}
-      >
-        <Trash2 className="size-3.5 text-muted-foreground" />
-      </Button>
     </li>
   )
 }

@@ -12,7 +12,7 @@ function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <Button variant="outline" size="icon" aria-label="Toggle theme">
+      <Button variant="ghost" size="icon" aria-label="Toggle theme">
         <Sun className="size-4" />
       </Button>
     )
@@ -20,7 +20,7 @@ function ThemeToggle() {
 
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon"
       aria-label="Toggle theme"
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}

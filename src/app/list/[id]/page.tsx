@@ -1,0 +1,48 @@
+"use client"
+
+import * as React from "react"
+import { use } from "react"
+import { useRouter } from "next/navigation"
+import { ListTodo } from "lucide-react"
+
+import { AppShell } from "@/components/app-shell"
+import { TaskListView } from "@/components/task-list-view"
+import { useClientMounted } from "@/lib/use-client-mounted"
+import { useTaskLists } from "@/lib/todo-store"
+
+export default function TaskListPage({ params }: PageProps<"/list/[id]">) {
+  const { id } = use(params)
+  const router = useRouter()
+  const mounted = useClientMounted()
+  const lists = useTaskLists()
+  const list = lists.find((l) => l.id === id)
+
+  React.useEffect(() => {
+    if (mounted && !list) router.replace("/")
+  }, [mounted, list, router])
+
+  return (
+    <AppShell>
+      {list ? (
+        <main className="mx-auto w-full max-w-2xl min-h-0 flex-1 px-4 pb-4 pt-4 sm:px-6">
+          <TaskListView
+            key={list.id}
+            list={list}
+            onBack={() => router.push("/")}
+          />
+        </main>
+      ) : (
+        <main className="flex min-h-0 flex-1 items-center justify-center">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className="flex size-12 items-center justify-center rounded-full bg-muted">
+              <ListTodo className="size-5 text-muted-foreground" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {mounted ? "List not found" : "Loading\u2026"}
+            </p>
+          </div>
+        </main>
+      )}
+    </AppShell>
+  )
+}

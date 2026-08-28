@@ -1,17 +1,30 @@
 "use client"
 
+import { GripVertical } from "lucide-react"
+
 import { Badge } from "@/components/ui/badge"
 import { listColorDotStyle, listTintStyle } from "@/lib/list-colors"
 import type { TaskList } from "@/lib/todo-store"
 
 interface TaskListCardProps {
   list: TaskList
+  isDragging: boolean
   onOpen: (id: string) => void
+  onDragStart: (id: string) => void
+  onDragEnd: () => void
+  onDropOn: (id: string, placeAfter: boolean) => void
 }
 
 const PREVIEW_COUNT = 3
 
-function TaskListCard({ list, onOpen }: TaskListCardProps) {
+function TaskListCard({
+  list,
+  isDragging,
+  onOpen,
+  onDragStart,
+  onDragEnd,
+  onDropOn,
+}: TaskListCardProps) {
   const doneCount = list.todos.filter((t) => t.completed).length
   const activeCount = list.todos.length - doneCount
   const progress =
@@ -22,15 +35,36 @@ function TaskListCard({ list, onOpen }: TaskListCardProps) {
   const remaining = list.todos.length - preview.length
 
   return (
-    <div className="mb-4 break-inside-avoid">
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move"
+        e.dataTransfer.setData("text/plain", list.id)
+        onDragStart(list.id)
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={(e) => {
+        e.preventDefault()
+        e.dataTransfer.dropEffect = "move"
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        const rect = e.currentTarget.getBoundingClientRect()
+        onDropOn(list.id, e.clientY > rect.top + rect.height / 2)
+      }}
+      className={`mb-4 break-inside-avoid transition-opacity ${
+        isDragging ? "opacity-40" : ""
+      }`}
+    >
       <button
         type="button"
         onClick={() => onOpen(list.id)}
-        className="w-full rounded-2xl border border-border bg-card p-5 text-left text-card-foreground shadow-sm transition hover:border-primary/30 hover:shadow-md"
+        className="w-full cursor-grab rounded-2xl border border-border bg-card p-5 text-left text-card-foreground shadow-sm transition hover:border-primary/30 hover:shadow-md active:cursor-grabbing"
         style={listTintStyle(list.color, 18)}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
+            <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50" />
             <span
               className="size-2 shrink-0 rounded-full"
               style={listColorDotStyle(list.color)}
