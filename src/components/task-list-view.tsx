@@ -33,6 +33,7 @@ import {
 } from "@/lib/todo-store"
 import type { TaskList, Todo } from "@/lib/todo-store"
 import { LIST_COLOR_PALETTE, listTintStyle } from "@/lib/list-colors"
+import { formatDateTime } from "@/lib/utils"
 
 type Filter = "all" | "active" | "done"
 
@@ -209,6 +210,8 @@ function TaskListView({ list, onBack }: { list: TaskList; onBack: () => void }) 
               {todos.length > 0
                 ? `${activeCount} open · ${doneCount} done`
                 : "Add a task to this list"}
+              {" · "}
+              Created {formatDateTime(list.createdAt)}
             </p>
           </div>
           <Badge variant={progress === 100 ? "default" : "secondary"}>

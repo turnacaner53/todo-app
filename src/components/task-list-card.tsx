@@ -5,6 +5,7 @@ import { GripVertical } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { listColorDotStyle, listTintStyle } from "@/lib/list-colors"
 import type { TaskList } from "@/lib/todo-store"
+import { formatDateTime } from "@/lib/utils"
 
 interface TaskListCardProps {
   list: TaskList
@@ -85,6 +86,8 @@ function TaskListCard({
           {list.todos.length > 0
             ? `${activeCount} open · ${doneCount} done`
             : "No tasks yet"}
+          {" · "}
+          Created {formatDateTime(list.createdAt)}
         </p>
         {preview.length > 0 ? (
           <ul className="mt-3 space-y-1.5 border-t border-border pt-3">
