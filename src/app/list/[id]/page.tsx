@@ -8,18 +8,19 @@ import { ListTodo } from "lucide-react"
 import { AppShell } from "@/components/app-shell"
 import { TaskListView } from "@/components/task-list-view"
 import { useClientMounted } from "@/lib/use-client-mounted"
-import { useTaskLists } from "@/lib/todo-store"
+import { useStoreHydrated, useTaskLists } from "@/lib/todo-store"
 
 export default function TaskListPage({ params }: PageProps<"/list/[id]">) {
   const { id } = use(params)
   const router = useRouter()
   const mounted = useClientMounted()
+  const hydrated = useStoreHydrated()
   const lists = useTaskLists()
   const list = lists.find((l) => l.id === id)
 
   React.useEffect(() => {
-    if (mounted && !list) router.replace("/")
-  }, [mounted, list, router])
+    if (mounted && hydrated && !list) router.replace("/")
+  }, [mounted, hydrated, list, router])
 
   return (
     <AppShell>
@@ -38,7 +39,7 @@ export default function TaskListPage({ params }: PageProps<"/list/[id]">) {
               <ListTodo className="size-5 text-muted-foreground" />
             </div>
             <p className="text-sm text-muted-foreground">
-              {mounted ? "List not found" : "Loading\u2026"}
+              {mounted && hydrated ? "List not found" : "Loading\u2026"}
             </p>
           </div>
         </main>

@@ -2,11 +2,11 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { ListTodo, Plus } from "lucide-react"
+import { ListTodo, Plus, StickyNote } from "lucide-react"
 
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
-import { addList } from "@/lib/todo-store"
+import { addList, addNote } from "@/lib/todo-store"
 import { useClientMounted } from "@/lib/use-client-mounted"
 
 function todayLabel() {
@@ -30,6 +30,10 @@ function AppHeader() {
     router.push(`/list/${addList("New tasks")}`)
   }
 
+  const startNewNote = () => {
+    router.push(`/note/${addNote("New note")}`)
+  }
+
   return (
     <header className="flex items-center justify-between gap-3 border-b border-primary-foreground/20 bg-primary px-4 pb-4 pt-2 text-primary-foreground sm:px-6">
       <div className="flex items-center gap-3">
@@ -47,6 +51,10 @@ function AppHeader() {
         <Button variant="secondary" onClick={startNewList}>
           <Plus className="size-4" />
           <span className="hidden sm:inline">New task list</span>
+        </Button>
+        <Button variant="secondary" onClick={startNewNote}>
+          <StickyNote className="size-4" />
+          <span className="hidden sm:inline">New note</span>
         </Button>
         <ThemeToggle />
       </div>

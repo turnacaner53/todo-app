@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { GripVertical, Pencil } from "lucide-react"
+import { GripVertical, Pencil, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -13,6 +13,7 @@ interface TodoItemProps {
   isDragging: boolean
   onToggle: (id: string) => void
   onRename: (id: string, title: string) => void
+  onDelete: (id: string) => void
   onDragStart: (id: string) => void
   onDragEnd: () => void
   onDropOn: (id: string, placeAfter: boolean) => void
@@ -23,6 +24,7 @@ function TodoItem({
   isDragging,
   onToggle,
   onRename,
+  onDelete,
   onDragStart,
   onDragEnd,
   onDropOn,
@@ -116,6 +118,16 @@ function TodoItem({
             onClick={startEdit}
           >
             <Pencil className="size-3.5 text-muted-foreground" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Delete ${todo.title}`}
+            className="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-destructive"
+            onClick={() => onDelete(todo.id)}
+          >
+            <Trash2 className="size-3.5 text-muted-foreground" />
           </Button>
         </>
       )}

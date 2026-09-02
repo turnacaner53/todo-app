@@ -214,3 +214,52 @@
     @apply font-sans;
   }
 }
+
+.note-editor .tiptap {
+  @apply min-h-70 p-5 leading-relaxed outline-none sm:px-6;
+  font-size: 10pt;
+}
+
+.note-editor .tiptap p {
+  @apply my-2;
+}
+
+.note-editor .tiptap h1 {
+  @apply mt-5 mb-2 text-2xl font-bold first:mt-0;
+}
+
+.note-editor .tiptap h2 {
+  @apply mt-4 mb-2 text-xl font-semibold first:mt-0;
+}
+
+.note-editor .tiptap ul {
+  @apply my-2 list-disc pl-6;
+}
+
+.note-editor .tiptap ol {
+  @apply my-2 list-decimal pl-6;
+}
+
+.note-editor .tiptap blockquote {
+  @apply my-2 border-l-2 border-border pl-4 text-muted-foreground;
+}
+
+.note-editor .tiptap code {
+  @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em];
+}
+
+.note-editor .tiptap pre {
+  @apply my-2 overflow-x-auto rounded-lg bg-muted p-4 font-mono text-[0.85em];
+}
+
+.note-editor .tiptap pre code {
+  @apply bg-transparent p-0;
+}
+
+.note-editor .tiptap hr {
+  @apply my-4 border-border;
+}
+
+.note-editor .tiptap a {
+  @apply text-primary underline;
+}

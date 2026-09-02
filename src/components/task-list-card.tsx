@@ -1,6 +1,6 @@
 "use client"
 
-import { GripVertical } from "lucide-react"
+import { GripVertical, ListTodo } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { listColorDotStyle, listTintStyle } from "@/lib/list-colors"
@@ -66,6 +66,7 @@ function TaskListCard({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50" />
+            <ListTodo className="size-3.5 shrink-0 text-primary" />
             <span
               className="size-2 shrink-0 rounded-full"
               style={listColorDotStyle(list.color)}

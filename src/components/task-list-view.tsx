@@ -7,8 +7,6 @@ import {
   PaintBucket,
   Pencil,
   Plus,
-  Trash2,
-  Undo2,
   X,
 } from "lucide-react"
 
@@ -19,19 +17,14 @@ import { TodoItem } from "@/components/todo-item"
 import {
   addTodo,
   clearCompletedTodos,
-  emptyTrash,
+  deleteTodo,
   moveTodo,
-  moveToTrash,
-  purgeTrashTodo,
   renameList,
   renameTodo,
-  restoreTrashTodo,
   setListColor,
   toggleTodo,
-  trashDaysLeft,
-  useTrash,
 } from "@/lib/todo-store"
-import type { TaskList, Todo } from "@/lib/todo-store"
+import type { TaskList } from "@/lib/todo-store"
 import { LIST_COLOR_PALETTE, listTintStyle } from "@/lib/list-colors"
 import { formatDateTime } from "@/lib/utils"
 
@@ -50,36 +43,10 @@ function TaskListView({ list, onBack }: { list: TaskList; onBack: () => void }) 
   const [titleDraft, setTitleDraft] = React.useState(list.title)
   const [colorPopupOpen, setColorPopupOpen] = React.useState(false)
   const [draggingId, setDraggingId] = React.useState<string | null>(null)
-  const [trashHover, setTrashHover] = React.useState(false)
-  const [trashOpen, setTrashOpen] = React.useState(false)
-  const [pendingTrash, setPendingTrash] = React.useState<Todo | null>(null)
   const titleRef = React.useRef<HTMLDivElement>(null)
   const titleFinishedRef = React.useRef(false)
   const colorPopupRef = React.useRef<HTMLDivElement>(null)
-  const trashPopupRef = React.useRef<HTMLDivElement>(null)
   const todos = list.todos
-  const trash = useTrash()
-
-  React.useEffect(() => {
-    if (!trashOpen) return
-    const onMouseDown = (e: MouseEvent) => {
-      if (
-        trashPopupRef.current &&
-        !trashPopupRef.current.contains(e.target as Node)
-      ) {
-        setTrashOpen(false)
-      }
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTrashOpen(false)
-    }
-    document.addEventListener("mousedown", onMouseDown)
-    document.addEventListener("keydown", onKeyDown)
-    return () => {
-      document.removeEventListener("mousedown", onMouseDown)
-      document.removeEventListener("keydown", onKeyDown)
-    }
-  }, [trashOpen])
 
   React.useEffect(() => {
     if (!colorPopupOpen) return
@@ -134,29 +101,25 @@ function TaskListView({ list, onBack }: { list: TaskList; onBack: () => void }) 
   const progress =
     todos.length === 0 ? 0 : Math.round((doneCount / todos.length) * 100)
 
+  const byCompletionTime = React.useCallback(
+    (a: { completedAt: number | null }, b: { completedAt: number | null }) =>
+      (a.completedAt ?? 0) - (b.completedAt ?? 0),
+    []
+  )
+
   const visibleTodos = React.useMemo(() => {
     if (filter === "active") return todos.filter((t) => !t.completed)
-    if (filter === "done") return todos.filter((t) => t.completed)
-    return todos
-  }, [todos, filter])
+    if (filter === "done")
+      return todos.filter((t) => t.completed).sort(byCompletionTime)
+    const active = todos.filter((t) => !t.completed)
+    const completed = todos.filter((t) => t.completed).sort(byCompletionTime)
+    return [...active, ...completed]
+  }, [todos, filter, byCompletionTime])
 
   const handleDropOnTodo = (targetId: string, placeAfter: boolean) => {
     if (!draggingId) return
     moveTodo(list.id, draggingId, targetId, placeAfter)
     setDraggingId(null)
-  }
-
-  const handleDropOnTrash = () => {
-    setTrashHover(false)
-    if (!draggingId) return
-    const todo = todos.find((t) => t.id === draggingId)
-    setDraggingId(null)
-    if (todo) setPendingTrash(todo)
-  }
-
-  const confirmMoveToTrash = () => {
-    if (pendingTrash) moveToTrash(list.id, pendingTrash.id)
-    setPendingTrash(null)
   }
 
   return (
@@ -294,10 +257,10 @@ function TaskListView({ list, onBack }: { list: TaskList; onBack: () => void }) 
                 isDragging={draggingId === todo.id}
                 onToggle={(id) => toggleTodo(list.id, id)}
                 onRename={(id, title) => renameTodo(list.id, id, title)}
+                onDelete={(id) => deleteTodo(list.id, id)}
                 onDragStart={(id) => setDraggingId(id)}
                 onDragEnd={() => {
                   setDraggingId(null)
-                  setTrashHover(false)
                 }}
                 onDropOn={handleDropOnTodo}
               />
@@ -371,139 +334,6 @@ function TaskListView({ list, onBack }: { list: TaskList; onBack: () => void }) 
         )}
       </Button>
     </div>
-
-    <div
-      ref={trashPopupRef}
-      className="fixed right-4 bottom-14 z-40 flex flex-col items-end"
-    >
-      {trashOpen && (
-        <div className="mb-2 w-80 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-md">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted-foreground">
-              Trash · {trash.length} item{trash.length === 1 ? "" : "s"}
-            </p>
-            {trash.length > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                className="text-muted-foreground hover:text-destructive"
-                onClick={emptyTrash}
-              >
-                Empty trash
-              </Button>
-            )}
-          </div>
-          {trash.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">
-              Tasks you drop here will appear in this trash for 30 days
-            </p>
-          ) : (
-            <ul className="mt-2 max-h-72 space-y-1 overflow-y-auto">
-              {trash.map((item) => (
-                <li
-                  key={`${item.id}-${item.deletedAt}`}
-                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/50"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-muted-foreground line-through">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground/70">
-                      {trashDaysLeft(item.deletedAt)} day
-                      {trashDaysLeft(item.deletedAt) === 1 ? "" : "s"} left
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Restore ${item.title}`}
-                    onClick={() => restoreTrashTodo(item.id)}
-                  >
-                    <Undo2 className="size-3.5 text-muted-foreground" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Delete ${item.title} forever`}
-                    className="hover:text-destructive"
-                    onClick={() => purgeTrashTodo(item.id)}
-                  >
-                    <X className="size-3.5 text-muted-foreground" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      <Button
-        variant="secondary"
-        size="icon-lg"
-        aria-label="Open trash"
-        aria-expanded={trashOpen}
-        className={`relative shadow-md transition-transform ${
-          trashHover ? "scale-110 ring-2 ring-destructive/60" : ""
-        }`}
-        onDragOver={(e) => {
-          if (!draggingId) return
-          e.preventDefault()
-          e.dataTransfer.dropEffect = "move"
-          setTrashHover(true)
-        }}
-        onDragLeave={() => setTrashHover(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          handleDropOnTrash()
-        }}
-        onClick={() => setTrashOpen((open) => !open)}
-      >
-        <Trash2
-          className={`size-4 ${trashHover ? "text-destructive" : ""}`}
-        />
-        {trash.length > 0 && (
-          <span className="absolute -top-1 -right-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white">
-            {trash.length}
-          </span>
-        )}
-      </Button>
-    </div>
-
-    {pendingTrash && (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        onClick={() => setPendingTrash(null)}
-      >
-        <div
-          className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-lg"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <h3 className="text-sm font-semibold">Move to trash?</h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            &quot;{pendingTrash.title}&quot; will be moved to the trash and
-            permanently deleted after 30 days.
-          </p>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setPendingTrash(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={confirmMoveToTrash}
-            >
-              Move to trash
-            </Button>
-          </div>
-        </div>
-      </div>
-    )}
     </>
   )
 }

@@ -1,0 +1,84 @@
+"use client"
+
+import { GripVertical, StickyNote } from "lucide-react"
+
+import { listTintStyle } from "@/lib/list-colors"
+import type { Note } from "@/lib/todo-store"
+import { formatDateTime } from "@/lib/utils"
+
+interface NoteCardProps {
+  note: Note
+  isDragging: boolean
+  onOpen: (id: string) => void
+  onDragStart: (id: string) => void
+  onDragEnd: () => void
+}
+
+const PREVIEW_LENGTH = 160
+
+function notePreviewText(content: string): string {
+  const text = content
+    .replace(/<\/(p|h1|h2|blockquote|li|div)>/g, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim()
+  if (text.length <= PREVIEW_LENGTH) return text
+  return `${text.slice(0, PREVIEW_LENGTH)}…`
+}
+
+function NoteCard({
+  note,
+  isDragging,
+  onOpen,
+  onDragStart,
+  onDragEnd,
+}: NoteCardProps) {
+  const preview = notePreviewText(note.content)
+
+  return (
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move"
+        e.dataTransfer.setData("text/plain", note.id)
+        onDragStart(note.id)
+      }}
+      onDragEnd={onDragEnd}
+      className={`mb-4 break-inside-avoid transition-opacity ${
+        isDragging ? "opacity-40" : ""
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => onOpen(note.id)}
+        className="w-full cursor-grab rounded-2xl border border-border bg-card p-5 text-left text-card-foreground shadow-sm transition hover:border-primary/30 hover:shadow-md active:cursor-grabbing"
+        style={listTintStyle(note.color, 18)}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50" />
+            <StickyNote className="size-3.5 shrink-0 text-primary" />
+            <h3 className="truncate text-sm font-semibold">{note.title}</h3>
+          </div>
+        </div>
+        {preview ? (
+          <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+            {preview}
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-muted-foreground">Empty note</p>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">
+          Created {formatDateTime(note.createdAt)}
+        </p>
+      </button>
+    </div>
+  )
+}
+
+export { NoteCard }
