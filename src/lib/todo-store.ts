@@ -1,4 +1,7 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
+import type { Table } from "dexie"
+
+import { db } from "./db"
 
 export interface Todo {
   id: string
@@ -39,6 +42,9 @@ const listeners = new Set<() => void>()
 let snapshot: TaskList[] = EMPTY_LISTS
 let trashSnapshot: TrashedTodo[] = EMPTY_TRASH
 let listTrashSnapshot: TrashedTaskList[] = EMPTY_LIST_TRASH
+let hydrated = false
+let hydratePromise: Promise<void> | null = null
+let writeQueue: Promise<unknown> = Promise.resolve()
 
 export function trashDaysLeft(deletedAt: number) {
   return Math.max(0, 30 - Math.floor((Date.now() - deletedAt) / TRASH_RETENTION_MS))
@@ -93,113 +99,97 @@ function makeList(title: string, todos: Todo[] = []): TaskList {
   return { id: newId(), title, createdAt: Date.now(), todos, color: null }
 }
 
-function persist(next: TaskList[]): TaskList[] {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    // localStorage may be unavailable; keep in-memory state
-  }
-  return next
-}
-
-function persistTrash(next: TrashedTodo[]): TrashedTodo[] {
-  try {
-    window.localStorage.setItem(TRASH_KEY, JSON.stringify(next))
-  } catch {
-    // localStorage may be unavailable; keep in-memory state
-  }
-  return next
-}
-
-function persistListTrash(next: TrashedTaskList[]): TrashedTaskList[] {
-  try {
-    window.localStorage.setItem(TRASH_LISTS_KEY, JSON.stringify(next))
-  } catch {
-    // localStorage may be unavailable; keep in-memory state
-  }
-  return next
-}
-
 function normalizeColor(list: TaskList): TaskList {
   const color =
     typeof list.color === "string" && list.color.length > 0 ? list.color : null
   return color === list.color ? list : { ...list, color }
 }
 
-function loadFromStorage(): TaskList[] {
+function parseArray(raw: string | null): unknown[] | null {
+  if (!raw) return null
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw)
-      if (Array.isArray(parsed)) {
-        const valid = parsed
-          .filter(isTaskList)
-          .map((l) => normalizeColor(l))
-        if (valid.length > 0) return persist(valid)
-      }
-    }
-    const legacyRaw = window.localStorage.getItem(LEGACY_TODOS_KEY)
-    if (legacyRaw) {
-      const parsedLegacy: unknown = JSON.parse(legacyRaw)
-      if (Array.isArray(parsedLegacy)) {
-        const valid = parsedLegacy.filter(isTodo)
-        if (valid.length > 0) {
-          const migrated = persist([makeList("My tasks", valid)])
-          window.localStorage.removeItem(LEGACY_TODOS_KEY)
-          return migrated
-        }
-      }
-    }
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : null
   } catch {
-    // fall through to a seeded list
+    return null
   }
-  return persist([makeList("My tasks")])
 }
 
-function loadTrashFromStorage(): TrashedTodo[] {
-  try {
-    const raw = window.localStorage.getItem(TRASH_KEY)
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw)
-      if (Array.isArray(parsed)) {
-        const now = Date.now()
-        const valid = parsed
-          .filter(isTrashedTodo)
-          .filter((t) => now - t.deletedAt < TRASH_RETENTION_MS)
-        return persistTrash(valid)
-      }
+async function migrateFromLocalStorage() {
+  const rawLists = parseArray(window.localStorage.getItem(STORAGE_KEY))
+  const rawLegacyTodos = parseArray(window.localStorage.getItem(LEGACY_TODOS_KEY))
+  const rawTrash = parseArray(window.localStorage.getItem(TRASH_KEY))
+  const rawListTrash = parseArray(window.localStorage.getItem(TRASH_LISTS_KEY))
+  if (!rawLists && !rawLegacyTodos && !rawTrash && !rawListTrash) return
+  const now = Date.now()
+  const existingLists = await db.lists.toArray()
+  if (existingLists.length === 0) {
+    let migrated: TaskList[] = []
+    if (rawLists) {
+      migrated = rawLists.filter(isTaskList).map((l) => normalizeColor(l))
     }
-  } catch {
-    // fall through to an empty trash
+    if (migrated.length === 0 && rawLegacyTodos) {
+      const todos = rawLegacyTodos.filter(isTodo)
+      if (todos.length > 0) migrated = [makeList("My tasks", todos)]
+    }
+    if (migrated.length > 0) await db.lists.bulkPut(migrated)
   }
-  return persistTrash([])
+  if (rawTrash) {
+    const valid = rawTrash
+      .filter(isTrashedTodo)
+      .filter((t) => now - t.deletedAt < TRASH_RETENTION_MS)
+    if (valid.length > 0) await db.trash.bulkPut(valid)
+  }
+  if (rawListTrash) {
+    const valid = rawListTrash
+      .filter(isTrashedTaskList)
+      .filter((l) => now - l.deletedAt < TRASH_RETENTION_MS)
+    if (valid.length > 0) await db.trashLists.bulkPut(valid)
+  }
+  window.localStorage.removeItem(STORAGE_KEY)
+  window.localStorage.removeItem(LEGACY_TODOS_KEY)
+  window.localStorage.removeItem(TRASH_KEY)
+  window.localStorage.removeItem(TRASH_LISTS_KEY)
 }
 
-function loadListTrashFromStorage(): TrashedTaskList[] {
+async function doHydrate() {
   try {
-    const raw = window.localStorage.getItem(TRASH_LISTS_KEY)
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw)
-      if (Array.isArray(parsed)) {
-        const now = Date.now()
-        const valid = parsed
-          .filter(isTrashedTaskList)
-          .filter((l) => now - l.deletedAt < TRASH_RETENTION_MS)
-        return persistListTrash(valid)
-      }
+    await migrateFromLocalStorage()
+    const now = Date.now()
+    const [lists, trash, listTrash] = await Promise.all([
+      db.lists.toArray(),
+      db.trash.toArray(),
+      db.trashLists.toArray(),
+    ])
+    let nextLists = lists.filter(isTaskList).map((l) => normalizeColor(l))
+    const nextTrash = trash
+      .filter(isTrashedTodo)
+      .filter((t) => now - t.deletedAt < TRASH_RETENTION_MS)
+    const nextListTrash = listTrash
+      .filter(isTrashedTaskList)
+      .filter((l) => now - l.deletedAt < TRASH_RETENTION_MS)
+    if (nextLists.length === 0) {
+      nextLists = [makeList("My tasks")]
+      await db.lists.bulkPut(nextLists)
     }
+    snapshot = nextLists
+    trashSnapshot = nextTrash
+    listTrashSnapshot = nextListTrash
   } catch {
-    // fall through to an empty trash
+    snapshot = [makeList("My tasks")]
+    trashSnapshot = []
+    listTrashSnapshot = []
+  } finally {
+    hydrated = true
+    listeners.forEach((listener) => listener())
   }
-  return persistListTrash([])
 }
 
-function ensureLoaded() {
-  if (typeof window !== "undefined" && snapshot === EMPTY_LISTS) {
-    snapshot = loadFromStorage()
-    trashSnapshot = loadTrashFromStorage()
-    listTrashSnapshot = loadListTrashFromStorage()
-  }
+function hydrate(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve()
+  if (hydrated) return Promise.resolve()
+  if (!hydratePromise) hydratePromise = doHydrate()
+  return hydratePromise
 }
 
 function subscribe(listener: () => void) {
@@ -209,8 +199,39 @@ function subscribe(listener: () => void) {
   }
 }
 
+function enqueue(fn: () => Promise<unknown>) {
+  writeQueue = writeQueue.then(() => fn()).catch(() => undefined)
+}
+
+function persistTable<T extends { id: string }>(
+  table: Table<T, string>,
+  next: T[]
+) {
+  enqueue(async () => {
+    await db.transaction("rw", table, async () => {
+      const ids = new Set(next.map((item) => item.id))
+      const stale = (await table.toArray()).filter((item) => !ids.has(item.id))
+      if (stale.length > 0) {
+        await table.bulkDelete(stale.map((item) => item.id))
+      }
+      await table.bulkPut(next)
+    })
+  })
+}
+
+function persistLists(next: TaskList[]) {
+  persistTable(db.lists, next)
+}
+
+function persistTrash(next: TrashedTodo[]) {
+  persistTable(db.trash, next)
+}
+
+function persistListTrash(next: TrashedTaskList[]) {
+  persistTable(db.trashLists, next)
+}
+
 function getSnapshot(): TaskList[] {
-  ensureLoaded()
   return snapshot
 }
 
@@ -219,7 +240,6 @@ function getServerSnapshot(): TaskList[] {
 }
 
 function getTrashSnapshot(): TrashedTodo[] {
-  ensureLoaded()
   return trashSnapshot
 }
 
@@ -228,7 +248,6 @@ function getServerTrashSnapshot(): TrashedTodo[] {
 }
 
 function getListTrashSnapshot(): TrashedTaskList[] {
-  ensureLoaded()
   return listTrashSnapshot
 }
 
@@ -236,33 +255,34 @@ function getServerListTrashSnapshot(): TrashedTaskList[] {
   return EMPTY_LIST_TRASH
 }
 
+function useHydrated<T>(get: () => T, getServer: () => T) {
+  const value = useSyncExternalStore(subscribe, get, getServer)
+  useEffect(() => {
+    void hydrate()
+  }, [])
+  return value
+}
+
+function useTaskLists() {
+  return useHydrated(getSnapshot, getServerSnapshot)
+}
+
+function useTrash() {
+  return useHydrated(getTrashSnapshot, getServerTrashSnapshot)
+}
+
+function useListTrash() {
+  return useHydrated(getListTrashSnapshot, getServerListTrashSnapshot)
+}
+
 function updateStore(next: TaskList[]) {
-  snapshot = persist(next)
+  snapshot = next
+  persistLists(next)
   listeners.forEach((listener) => listener())
 }
 
 function updateList(listId: string, fn: (list: TaskList) => TaskList) {
   updateStore(snapshot.map((l) => (l.id === listId ? fn(l) : l)))
-}
-
-function useTaskLists() {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
-}
-
-function useTrash() {
-  return useSyncExternalStore(
-    subscribe,
-    getTrashSnapshot,
-    getServerTrashSnapshot
-  )
-}
-
-function useListTrash() {
-  return useSyncExternalStore(
-    subscribe,
-    getListTrashSnapshot,
-    getServerListTrashSnapshot
-  )
 }
 
 function addList(title: string): string {
@@ -292,7 +312,8 @@ function moveListToTrash(listId: string) {
   const list = snapshot.find((l) => l.id === listId)
   if (!list) return
   const entry: TrashedTaskList = { ...list, deletedAt: Date.now() }
-  listTrashSnapshot = persistListTrash([entry, ...listTrashSnapshot])
+  listTrashSnapshot = [entry, ...listTrashSnapshot]
+  persistListTrash(listTrashSnapshot)
   updateStore(snapshot.filter((l) => l.id !== listId))
 }
 
@@ -306,21 +327,20 @@ function restoreTrashList(trashId: string) {
     todos: entry.todos,
     color: entry.color,
   }
-  listTrashSnapshot = persistListTrash(
-    listTrashSnapshot.filter((l) => l.id !== trashId)
-  )
+  listTrashSnapshot = listTrashSnapshot.filter((l) => l.id !== trashId)
+  persistListTrash(listTrashSnapshot)
   updateStore([...snapshot, list])
 }
 
 function purgeTrashList(trashId: string) {
-  listTrashSnapshot = persistListTrash(
-    listTrashSnapshot.filter((l) => l.id !== trashId)
-  )
+  listTrashSnapshot = listTrashSnapshot.filter((l) => l.id !== trashId)
+  persistListTrash(listTrashSnapshot)
   listeners.forEach((listener) => listener())
 }
 
 function emptyListTrash() {
-  listTrashSnapshot = persistListTrash([])
+  listTrashSnapshot = []
+  persistListTrash(listTrashSnapshot)
   listeners.forEach((listener) => listener())
 }
 
@@ -381,7 +401,8 @@ function moveToTrash(listId: string, todoId: string) {
   const todo = list?.todos.find((t) => t.id === todoId)
   if (!todo) return
   const entry: TrashedTodo = { ...todo, listId, deletedAt: Date.now() }
-  trashSnapshot = persistTrash([entry, ...trashSnapshot])
+  trashSnapshot = [entry, ...trashSnapshot]
+  persistTrash(trashSnapshot)
   updateList(
     listId,
     (l) => ({ ...l, todos: l.todos.filter((t) => t.id !== todoId) })
@@ -399,7 +420,8 @@ function restoreTrashTodo(trashId: string) {
     completed: entry.completed,
     createdAt: entry.createdAt,
   }
-  trashSnapshot = persistTrash(trashSnapshot.filter((t) => t.id !== trashId))
+  trashSnapshot = trashSnapshot.filter((t) => t.id !== trashId)
+  persistTrash(trashSnapshot)
   if (target) {
     updateStore(
       snapshot.map((l) =>
@@ -413,12 +435,14 @@ function restoreTrashTodo(trashId: string) {
 }
 
 function purgeTrashTodo(trashId: string) {
-  trashSnapshot = persistTrash(trashSnapshot.filter((t) => t.id !== trashId))
+  trashSnapshot = trashSnapshot.filter((t) => t.id !== trashId)
+  persistTrash(trashSnapshot)
   listeners.forEach((listener) => listener())
 }
 
 function emptyTrash() {
-  trashSnapshot = persistTrash([])
+  trashSnapshot = []
+  persistTrash(trashSnapshot)
   listeners.forEach((listener) => listener())
 }
 
@@ -430,7 +454,8 @@ function clearCompletedTodos(listId: string) {
     .filter((t) => t.completed)
     .map((t) => ({ ...t, listId, deletedAt: now }))
   if (entries.length === 0) return
-  trashSnapshot = persistTrash([...entries, ...trashSnapshot])
+  trashSnapshot = [...entries, ...trashSnapshot]
+  persistTrash(trashSnapshot)
   updateList(
     listId,
     (l) => ({ ...l, todos: l.todos.filter((t) => !t.completed) })
