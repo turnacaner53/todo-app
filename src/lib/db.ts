@@ -7,12 +7,18 @@ import type {
   TrashedTodo,
 } from "./todo-store"
 
+export interface MetaEntry {
+  key: string
+  value: string
+}
+
 export class TodoAppDatabase extends Dexie {
   lists!: Table<TaskList, string>
   trash!: Table<TrashedTodo, string>
   trashLists!: Table<TrashedTaskList, string>
   notes!: Table<Note, string>
   trashNotes!: Table<TrashedNote, string>
+  meta!: Table<MetaEntry, string>
 
   constructor() {
     super("todo-app")
@@ -24,6 +30,9 @@ export class TodoAppDatabase extends Dexie {
     this.version(2).stores({
       notes: "id, createdAt",
       trashNotes: "id, deletedAt",
+    })
+    this.version(3).stores({
+      meta: "key",
     })
   }
 }

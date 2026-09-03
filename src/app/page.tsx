@@ -2,16 +2,18 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Trash2, Undo2, X } from "lucide-react"
+import { ListTodo, Plus, StickyNote, Trash2, Undo2, X } from "lucide-react"
 
 import { AppShell } from "@/components/app-shell"
 import { NoteCard } from "@/components/note-card"
 import { TaskListCard } from "@/components/task-list-card"
 import { Button } from "@/components/ui/button"
 import {
+  addList,
+  addNote,
   emptyListTrash,
   emptyNoteTrash,
-  moveList,
+  moveItemToIndex,
   moveListToTrash,
   moveNoteToTrash,
   purgeTrashList,
@@ -19,6 +21,7 @@ import {
   restoreTrashList,
   restoreTrashNote,
   trashDaysLeft,
+  useItemOrder,
   useListTrash,
   useNoteTrash,
   useNotes,
@@ -27,19 +30,62 @@ import {
 
 type PendingTrash = { kind: "list" | "note"; id: string }
 type DraggedItem = { kind: "list" | "note"; id: string }
+type DropTarget = {
+  /** Virtual insertion index: [...lists, ...notes] order, dragged item included */
+  t: number
+  left: number
+  width: number
+  top: number
+}
+
+const COLUMN_GAP = 16
+
+function EmptyHome({
+  onNewList,
+  onNewNote,
+}: {
+  onNewList: () => void
+  onNewNote: () => void
+}) {
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center py-16 text-center">
+      <div className="flex size-16 items-center justify-center rounded-3xl border border-border bg-card shadow-sm">
+        <ListTodo className="size-7 text-primary" />
+      </div>
+      <h2 className="mt-5 text-lg font-semibold">Nothing here yet</h2>
+      <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
+        Create your first task list or jot down a quick note. Drag cards onto
+        the trash to delete, and reorder them by dragging.
+      </p>
+      <div className="mt-6 flex items-center gap-2">
+        <Button type="button" onClick={onNewList}>
+          <Plus className="size-4" />
+          New task list
+        </Button>
+        <Button type="button" variant="outline" onClick={onNewNote}>
+          <StickyNote className="size-4" />
+          New note
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 export default function Home() {
   const router = useRouter()
   const lists = useTaskLists()
   const notes = useNotes()
+  const order = useItemOrder()
 
   const [dragging, setDragging] = React.useState<DraggedItem | null>(null)
+  const [dropTarget, setDropTarget] = React.useState<DropTarget | null>(null)
   const [trashHover, setTrashHover] = React.useState(false)
   const [trashOpen, setTrashOpen] = React.useState(false)
   const [pendingTrash, setPendingTrash] = React.useState<PendingTrash | null>(
     null
   )
   const trashPopupRef = React.useRef<HTMLDivElement>(null)
+  const gridRef = React.useRef<HTMLDivElement>(null)
   const trash = useListTrash()
   const noteTrash = useNoteTrash()
   const trashCount = trash.length + noteTrash.length
@@ -65,10 +111,109 @@ export default function Home() {
     }
   }, [trashOpen])
 
-  const handleDropOnList = (targetId: string, placeAfter: boolean) => {
-    if (!dragging || dragging.kind !== "list") return
-    moveList(dragging.id, targetId, placeAfter)
+  const seqIndexOf = (id: string) => order.findIndex((x) => x === id)
+
+  const computeDropTarget = (
+    clientX: number,
+    clientY: number
+  ): DropTarget | null => {
+    const grid = gridRef.current
+    if (!grid || !dragging) return null
+    const L = lists.length
+    const N = notes.length
+    if (L + N < 2) return null
+
+    const rect = grid.getBoundingClientRect()
+    const vw = window.innerWidth
+    const n = vw < 640 ? 1 : vw < 1024 ? 2 : 3
+    const colW = (rect.width - COLUMN_GAP * (n - 1)) / n
+    const columnOfX = (x: number) => {
+      const c = Math.floor((x - rect.left) / (colW + COLUMN_GAP))
+      return Math.max(0, Math.min(n - 1, c))
+    }
+
+    const el = document.elementFromPoint(clientX, clientY)
+    const cardEl = el?.closest<HTMLElement>("[data-card-id]")
+    if (cardEl) {
+      const id = cardEl.dataset.cardId ?? ""
+      if (id === dragging.id) return null
+      const cr = cardEl.getBoundingClientRect()
+      const placeAfter = clientY > cr.top + cr.height / 2
+      return {
+        t: seqIndexOf(id) + (placeAfter ? 1 : 0),
+        left: Math.round(cr.left),
+        width: Math.round(cr.width),
+        top: Math.round(placeAfter ? cr.bottom + COLUMN_GAP / 2 : cr.top - COLUMN_GAP / 2),
+      }
+    }
+
+    const c = columnOfX(clientX)
+    // Even distribution: the first `extra` columns hold `base + 1` cards,
+    // the rest `base` (matches CSS multi-column balancing for equal
+    // card heights). Dropping in column c's empty space takes the last
+    // slot of that column, so the card lands inside the dropped column.
+    const total = L + N
+    const base = Math.floor(total / n)
+    const extra = total % n
+    const tBoundary = Math.max(
+      0,
+      (c + 1) * base + Math.min(c + 1, extra) - 1
+    )
+    const i_d = seqIndexOf(dragging.id)
+    const p = tBoundary - (tBoundary > i_d ? 1 : 0)
+    const t = p + (p > i_d ? 1 : 0)
+
+    const nodeById = (id: string) =>
+      grid.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`)
+    const lineNode = nodeById(order[tBoundary] ?? "")
+    const lineBelow = tBoundary >= total - 1
+    const lr = lineNode?.getBoundingClientRect()
+    return {
+      t,
+      left: lr
+        ? Math.round(lr.left)
+        : Math.round(rect.left + c * (colW + COLUMN_GAP)),
+      width: lr ? Math.round(lr.width) : Math.round(colW),
+      top: lr
+        ? Math.round(
+            lineBelow ? lr.bottom + COLUMN_GAP / 2 : lr.top - COLUMN_GAP / 2
+          )
+        : Math.round(clientY),
+    }
+  }
+
+  const handleGridDragOver = (e: React.DragEvent<HTMLElement>) => {
+    if (!dragging) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = "move"
+    const target = computeDropTarget(e.clientX, e.clientY)
+    setDropTarget((prev) =>
+      prev &&
+      target &&
+      prev.t === target.t &&
+      prev.top === target.top &&
+      prev.left === target.left
+        ? prev
+        : target
+    )
+  }
+
+  const handleGridDrop = (e: React.DragEvent<HTMLElement>) => {
+    if (!dragging) return
+    e.preventDefault()
+    const target = computeDropTarget(e.clientX, e.clientY)
+    if (target) {
+      const i_d = seqIndexOf(dragging.id)
+      const shifted = target.t - (target.t > i_d ? 1 : 0)
+      moveItemToIndex(dragging.id, shifted)
+    }
     setDragging(null)
+    setDropTarget(null)
+  }
+
+  const handleDragEnd = () => {
+    setDragging(null)
+    setDropTarget(null)
   }
 
   const handleDropOnTrash = () => {
@@ -102,48 +247,82 @@ export default function Home() {
 
   return (
     <AppShell>
-      <main className="min-h-0 flex-1 overflow-y-auto">
+      <main
+        className="min-h-0 flex-1 overflow-y-auto"
+        onDragOver={handleGridDragOver}
+        onDrop={handleGridDrop}
+      >
         <div className="mx-auto w-full max-w-5xl px-4 pb-4 pt-4 sm:px-6">
-          <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
-            {lists.map((list) => (
-              <TaskListCard
-                key={list.id}
-                list={list}
-                isDragging={dragging?.kind === "list" && dragging.id === list.id}
-                onOpen={(id) => router.push(`/list/${id}`)}
-                onTrash={(id) => setPendingTrash({ kind: "list", id })}
-                onDragStart={(id) => setDragging({ kind: "list", id })}
-                onDragEnd={() => {
-                  setDragging(null)
-                  setTrashHover(false)
-                }}
-                onDropOn={handleDropOnList}
-              />
-            ))}
-            {notes.map((note) => (
-              <NoteCard
-                key={note.id}
-                note={note}
-                isDragging={dragging?.kind === "note" && dragging.id === note.id}
-                onOpen={(id) => router.push(`/note/${id}`)}
-                onTrash={(id) => setPendingTrash({ kind: "note", id })}
-                onDragStart={(id) => setDragging({ kind: "note", id })}
-                onDragEnd={() => {
-                  setDragging(null)
-                  setTrashHover(false)
-                }}
-              />
-            ))}
+          {lists.length === 0 && notes.length === 0 ? (
+            <EmptyHome
+              onNewList={() => router.push(`/list/${addList("New tasks")}`)}
+              onNewNote={() => router.push(`/note/${addNote("New note")}`)}
+            />
+          ) : (
+          <div ref={gridRef} className="columns-1 gap-4 sm:columns-2 lg:columns-3">
+            {order.map((id, index) => {
+              const list = lists.find((l) => l.id === id)
+              if (list) {
+                return (
+                  <TaskListCard
+                    key={id}
+                    list={list}
+                    index={index}
+                    isDragging={
+                      dragging?.kind === "list" && dragging.id === list.id
+                    }
+                    onOpen={(lid) => router.push(`/list/${lid}`)}
+                    onTrash={(lid) => setPendingTrash({ kind: "list", id: lid })}
+                    onDragStart={(lid) => setDragging({ kind: "list", id: lid })}
+                    onDragEnd={() => {
+                      handleDragEnd()
+                      setTrashHover(false)
+                    }}
+                  />
+                )
+              }
+              const note = notes.find((n) => n.id === id)
+              if (!note) return null
+              return (
+                <NoteCard
+                  key={id}
+                  note={note}
+                  index={index}
+                  isDragging={
+                    dragging?.kind === "note" && dragging.id === note.id
+                  }
+                  onOpen={(nid) => router.push(`/note/${nid}`)}
+                  onTrash={(nid) => setPendingTrash({ kind: "note", id: nid })}
+                  onDragStart={(nid) => setDragging({ kind: "note", id: nid })}
+                  onDragEnd={() => {
+                    handleDragEnd()
+                    setTrashHover(false)
+                  }}
+                />
+              )
+            })}
           </div>
+          )}
         </div>
       </main>
+
+      {dropTarget && (
+        <div
+          className="pointer-events-none fixed z-40 h-1 rounded-full bg-primary shadow-sm"
+          style={{
+            left: dropTarget.left,
+            width: dropTarget.width,
+            top: dropTarget.top - 2,
+          }}
+        />
+      )}
 
       <div
         ref={trashPopupRef}
         className="fixed right-5 bottom-16 z-40 flex flex-col items-end"
       >
         {trashOpen && (
-          <div className="mb-2 w-80 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-md">
+          <div className="mb-2 w-80 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-md animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 fill-mode-both duration-150">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-medium text-muted-foreground">
               Trash · {trashCount} item{trashCount === 1 ? "" : "s"}
@@ -275,11 +454,11 @@ export default function Home() {
 
       {pendingTrash && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm animate-in fade-in fill-mode-both duration-150"
           onClick={() => setPendingTrash(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-lg"
+            className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-lg animate-in fade-in-0 zoom-in-95 fill-mode-both duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-sm font-semibold">

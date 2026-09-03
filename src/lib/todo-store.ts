@@ -52,6 +52,7 @@ const EMPTY_TRASH: TrashedTodo[] = []
 const EMPTY_LIST_TRASH: TrashedTaskList[] = []
 const EMPTY_NOTES: Note[] = []
 const EMPTY_NOTE_TRASH: TrashedNote[] = []
+const EMPTY_IDS: string[] = []
 
 const listeners = new Set<() => void>()
 let snapshot: TaskList[] = EMPTY_LISTS
@@ -59,6 +60,7 @@ let trashSnapshot: TrashedTodo[] = EMPTY_TRASH
 let listTrashSnapshot: TrashedTaskList[] = EMPTY_LIST_TRASH
 let notesSnapshot: Note[] = EMPTY_NOTES
 let noteTrashSnapshot: TrashedNote[] = EMPTY_NOTE_TRASH
+let orderSnapshot: string[] = EMPTY_IDS
 let hydrated = false
 let hydratePromise: Promise<void> | null = null
 let writeQueue: Promise<unknown> = Promise.resolve()
@@ -226,25 +228,68 @@ async function migrateFromLocalStorage() {
   window.localStorage.removeItem(TRASH_LISTS_KEY)
 }
 
+function savedOrder(key: string): Promise<Map<string, number>> {
+  return db.meta.get(key).then((entry) => {
+    const map = new Map<string, number>()
+    if (!entry) return map
+    try {
+      const ids: unknown = JSON.parse(entry.value)
+      if (Array.isArray(ids)) {
+        ids.forEach((id, i) => {
+          if (typeof id === "string") map.set(id, i)
+        })
+      }
+    } catch {
+      return map
+    }
+    return map
+  })
+}
+
+function sortBySavedOrder<T extends { id: string; createdAt: number }>(
+  items: T[],
+  order: Map<string, number>
+): T[] {
+  if (order.size === 0) return items
+  return [...items].sort((a, b) => {
+    const ia = order.get(a.id)
+    const ib = order.get(b.id)
+    if (ia !== undefined && ib !== undefined) return ia - ib
+    if (ia !== undefined) return -1
+    if (ib !== undefined) return 1
+    return a.createdAt - b.createdAt
+  })
+}
+
 async function doHydrate() {
   try {
     await migrateFromLocalStorage()
     const now = Date.now()
-    const [lists, trash, listTrash, notes, noteTrash] = await Promise.all([
-      db.lists.toArray(),
-      db.trash.toArray(),
-      db.trashLists.toArray(),
-      db.notes.toArray(),
-      db.trashNotes.toArray(),
-    ])
-    let nextLists = lists.filter(isTaskList).map((l) => normalizeList(l))
+    const [lists, trash, listTrash, notes, noteTrash, listOrder, noteOrder, itemOrder] =
+      await Promise.all([
+        db.lists.toArray(),
+        db.trash.toArray(),
+        db.trashLists.toArray(),
+        db.notes.toArray(),
+        db.trashNotes.toArray(),
+        savedOrder("list-order"),
+        savedOrder("note-order"),
+        savedOrder("item-order"),
+      ])
+    let nextLists = sortBySavedOrder(
+      lists.filter(isTaskList).map((l) => normalizeList(l)),
+      listOrder
+    )
     const nextTrash = trash
       .filter(isTrashedTodo)
       .filter((t) => now - t.deletedAt < TRASH_RETENTION_MS)
     const nextListTrash = listTrash
       .filter(isTrashedTaskList)
       .filter((l) => now - l.deletedAt < TRASH_RETENTION_MS)
-    const nextNotes = notes.filter(isNote).map((n) => normalizeNote(n))
+    const nextNotes = sortBySavedOrder(
+      notes.filter(isNote).map((n) => normalizeNote(n)),
+      noteOrder
+    )
     const nextNoteTrash = noteTrash
       .filter(isTrashedNote)
       .filter((n) => now - n.deletedAt < TRASH_RETENTION_MS)
@@ -252,10 +297,31 @@ async function doHydrate() {
       nextLists = [makeList("My tasks")]
       await db.lists.bulkPut(nextLists)
     }
-    snapshot = nextLists
+    let unified: string[]
+    if (itemOrder.size > 0) {
+      const known = new Set([
+        ...nextLists.map((l) => l.id),
+        ...nextNotes.map((n) => n.id),
+      ])
+      const valid = Array.from(itemOrder.keys()).filter((id) => known.has(id))
+      const missing = [...nextLists.map((l) => l.id), ...nextNotes.map((n) => n.id)].filter(
+        (id) => !valid.includes(id)
+      )
+      unified = [...valid, ...missing]
+    } else {
+      unified = [...nextLists.map((l) => l.id), ...nextNotes.map((n) => n.id)]
+    }
+    const listMap = new Map(nextLists.map((l) => [l.id, l] as const))
+    const noteMap = new Map(nextNotes.map((n) => [n.id, n] as const))
+    snapshot = unified
+      .map((id) => listMap.get(id))
+      .filter((l): l is TaskList => !!l)
+    notesSnapshot = unified
+      .map((id) => noteMap.get(id))
+      .filter((n): n is Note => !!n)
+    orderSnapshot = unified
     trashSnapshot = nextTrash
     listTrashSnapshot = nextListTrash
-    notesSnapshot = nextNotes
     noteTrashSnapshot = nextNoteTrash
   } catch {
     snapshot = [makeList("My tasks")]
@@ -263,6 +329,7 @@ async function doHydrate() {
     listTrashSnapshot = []
     notesSnapshot = []
     noteTrashSnapshot = []
+    orderSnapshot = [snapshot[0].id]
   } finally {
     hydrated = true
     listeners.forEach((listener) => listener())
@@ -303,8 +370,52 @@ function persistTable<T extends { id: string }>(
   })
 }
 
-function persistLists(next: TaskList[]) {
-  persistTable(db.lists, next)
+function persistOrder() {
+  enqueue(async () => {
+    await db.transaction("rw", db.lists, db.notes, db.meta, async () => {
+      const listIds = new Set(snapshot.map((l) => l.id))
+      const noteIds = new Set(notesSnapshot.map((n) => n.id))
+      const staleLists = (await db.lists.toArray()).filter(
+        (l) => !listIds.has(l.id)
+      )
+      if (staleLists.length > 0) {
+        await db.lists.bulkDelete(staleLists.map((l) => l.id))
+      }
+      await db.lists.bulkPut(snapshot)
+      const staleNotes = (await db.notes.toArray()).filter(
+        (n) => !noteIds.has(n.id)
+      )
+      if (staleNotes.length > 0) {
+        await db.notes.bulkDelete(staleNotes.map((n) => n.id))
+      }
+      await db.notes.bulkPut(notesSnapshot)
+      await db.meta.put({
+        key: "item-order",
+        value: JSON.stringify(orderSnapshot),
+      })
+    })
+  })
+}
+
+type OrderInsert = { id: string; afterId: string | null } | null
+
+function rebuildOrder(
+  nextLists: TaskList[],
+  nextNotes: Note[],
+  insert: OrderInsert
+): string[] {
+  const listIds = new Set(nextLists.map((l) => l.id))
+  const noteIds = new Set(nextNotes.map((n) => n.id))
+  let out = orderSnapshot.filter((id) => listIds.has(id) || noteIds.has(id))
+  if (insert && (listIds.has(insert.id) || noteIds.has(insert.id))) {
+    const at = insert.afterId ? out.indexOf(insert.afterId) : -1
+    out = [...out.slice(0, at + 1), insert.id, ...out.slice(at + 1)]
+  }
+  const seen = new Set(out)
+  const remaining = [...nextLists.map((l) => l.id), ...nextNotes.map((n) => n.id)].filter(
+    (id) => !seen.has(id)
+  )
+  return [...out, ...remaining]
 }
 
 function persistTrash(next: TrashedTodo[]) {
@@ -313,10 +424,6 @@ function persistTrash(next: TrashedTodo[]) {
 
 function persistListTrash(next: TrashedTaskList[]) {
   persistTable(db.trashLists, next)
-}
-
-function persistNotes(next: Note[]) {
-  persistTable(db.notes, next)
 }
 
 function persistNoteTrash(next: TrashedNote[]) {
@@ -399,13 +506,26 @@ function useNotes() {
   return useHydrated(getNotesSnapshot, getServerNotesSnapshot)
 }
 
+function getItemOrderSnapshot() {
+  return orderSnapshot
+}
+
+function getServerItemOrderSnapshot() {
+  return EMPTY_IDS
+}
+
+function useItemOrder() {
+  return useHydrated(getItemOrderSnapshot, getServerItemOrderSnapshot)
+}
+
 function useNoteTrash() {
   return useHydrated(getNoteTrashSnapshot, getServerNoteTrashSnapshot)
 }
 
-function updateStore(next: TaskList[]) {
+function updateStore(next: TaskList[], insert: OrderInsert = null) {
   snapshot = next
-  persistLists(next)
+  orderSnapshot = rebuildOrder(next, notesSnapshot, insert)
+  persistOrder()
   listeners.forEach((listener) => listener())
 }
 
@@ -432,7 +552,7 @@ function copyList(listId: string): string | null {
   const idx = snapshot.findIndex((l) => l.id === listId)
   const next = [...snapshot]
   next.splice(idx + 1, 0, copy)
-  updateStore(next)
+  updateStore(next, { id: copy.id, afterId: listId })
   return copy.id
 }
 
@@ -440,17 +560,36 @@ function deleteList(id: string) {
   updateStore(snapshot.filter((l) => l.id !== id))
 }
 
-function moveList(draggedId: string, targetId: string, placeAfter: boolean) {
-  if (draggedId === targetId) return
-  const from = snapshot.findIndex((l) => l.id === draggedId)
+function moveItemToIndex(draggedId: string, toIndex: number) {
+  const from = orderSnapshot.findIndex((id) => id === draggedId)
   if (from === -1) return
-  const lists = [...snapshot]
-  const [item] = lists.splice(from, 1)
-  let to = lists.findIndex((l) => l.id === targetId)
-  if (to === -1) return
-  if (placeAfter) to += 1
-  lists.splice(to, 0, item)
-  updateStore(lists)
+  const order = [...orderSnapshot]
+  const [item] = order.splice(from, 1)
+  const to = Math.max(0, Math.min(toIndex, order.length))
+  if (to === from) return
+  order.splice(to, 0, item)
+  const listMap = new Map(snapshot.map((l) => [l.id, l] as const))
+  const noteMap = new Map(notesSnapshot.map((n) => [n.id, n] as const))
+  orderSnapshot = order
+  snapshot = order
+    .map((id) => listMap.get(id))
+    .filter((l): l is TaskList => !!l)
+  notesSnapshot = order
+    .map((id) => noteMap.get(id))
+    .filter((n): n is Note => !!n)
+  persistOrder()
+  listeners.forEach((listener) => listener())
+}
+
+function moveTodoToEnd(listId: string, todoId: string) {
+  updateList(listId, (l) => {
+    const from = l.todos.findIndex((t) => t.id === todoId)
+    if (from === -1 || from === l.todos.length - 1) return l
+    const todos = [...l.todos]
+    const [item] = todos.splice(from, 1)
+    todos.push(item)
+    return { ...l, todos }
+  })
 }
 
 function moveListToTrash(listId: string) {
@@ -613,9 +752,10 @@ function clearCompletedTodos(listId: string) {
   )
 }
 
-function updateNotesStore(next: Note[]) {
+function updateNotesStore(next: Note[], insert: OrderInsert = null) {
   notesSnapshot = next
-  persistNotes(next)
+  orderSnapshot = rebuildOrder(snapshot, next, insert)
+  persistOrder()
   listeners.forEach((listener) => listener())
 }
 
@@ -642,7 +782,7 @@ function copyNote(noteId: string): string | null {
   const idx = notesSnapshot.findIndex((n) => n.id === noteId)
   const next = [...notesSnapshot]
   next.splice(idx + 1, 0, copy)
-  updateNotesStore(next)
+  updateNotesStore(next, { id: copy.id, afterId: noteId })
   return copy.id
 }
 
@@ -700,6 +840,7 @@ export {
   useListTrash,
   useNotes,
   useNoteTrash,
+  useItemOrder,
   useStoreHydrated,
   addList,
   copyList,
@@ -711,8 +852,8 @@ export {
   renameTodo,
   deleteTodo,
   moveTodo,
-  moveList,
-  moveToTrash,
+  moveTodoToEnd,
+  moveItemToIndex,
   moveListToTrash,
   restoreTrashTodo,
   restoreTrashList,

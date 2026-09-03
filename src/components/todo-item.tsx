@@ -60,6 +60,7 @@ function TodoItem({
   return (
     <li
       draggable={!editing}
+      data-todo-id={todo.id}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move"
         e.dataTransfer.setData("text/plain", todo.id)

@@ -4,31 +4,31 @@ import { GripVertical, ListTodo } from "lucide-react"
 
 import { CardActionsBar } from "@/components/card-actions-bar"
 import { Badge } from "@/components/ui/badge"
-import { listColorDotStyle, listTintStyle } from "@/lib/list-colors"
+import { listTintStyle } from "@/lib/list-colors"
 import { copyList, setListColor } from "@/lib/todo-store"
 import type { TaskList } from "@/lib/todo-store"
 import { formatDateTime } from "@/lib/utils"
 
 interface TaskListCardProps {
   list: TaskList
+  index: number
   isDragging: boolean
   onOpen: (id: string) => void
   onTrash: (id: string) => void
   onDragStart: (id: string) => void
   onDragEnd: () => void
-  onDropOn: (id: string, placeAfter: boolean) => void
 }
 
 const PREVIEW_COUNT = 3
 
 function TaskListCard({
   list,
+  index,
   isDragging,
   onOpen,
   onTrash,
   onDragStart,
   onDragEnd,
-  onDropOn,
 }: TaskListCardProps) {
   const doneCount = list.todos.filter((t) => t.completed).length
   const activeCount = list.todos.length - doneCount
@@ -42,28 +42,24 @@ function TaskListCard({
   return (
     <div
       draggable
+      data-card-id={list.id}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move"
         e.dataTransfer.setData("text/plain", list.id)
         onDragStart(list.id)
       }}
       onDragEnd={onDragEnd}
-      onDragOver={(e) => {
-        e.preventDefault()
-        e.dataTransfer.dropEffect = "move"
-      }}
-      onDrop={(e) => {
-        e.preventDefault()
-        const rect = e.currentTarget.getBoundingClientRect()
-        onDropOn(list.id, e.clientY > rect.top + rect.height / 2)
-      }}
       className={`mb-4 break-inside-avoid transition-opacity ${
         isDragging ? "opacity-40" : ""
       }`}
     >
       <div
-        className="rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition hover:border-primary/30 hover:shadow-md"
-        style={listTintStyle(list.color, 18)}
+        className="rounded-2xl border border-t-[3px] border-border border-t-primary bg-card text-card-foreground shadow-sm transition-all duration-200 animate-in fade-in slide-in-from-bottom-2 fill-mode-both duration-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+        style={{
+          ...listTintStyle(list.color, 18),
+          ...(list.color ? { borderTopColor: list.color } : {}),
+          animationDelay: `${Math.min(index, 12) * 45}ms`,
+        }}
       >
         <button
           type="button"
@@ -74,10 +70,6 @@ function TaskListCard({
             <div className="flex min-w-0 items-center gap-2">
               <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50" />
               <ListTodo className="size-3.5 shrink-0 text-primary" />
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={listColorDotStyle(list.color)}
-              />
               <h3 className="truncate text-sm font-semibold">{list.title}</h3>
             </div>
             <Badge variant={progress === 100 ? "default" : "secondary"}>
@@ -87,7 +79,10 @@ function TaskListCard({
           <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div
               className="h-full rounded-full bg-primary transition-all duration-500"
-              style={{ width: `${progress}%` }}
+              style={{
+                width: `${progress}%`,
+                ...(list.color ? { backgroundColor: list.color } : {}),
+              }}
             />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">

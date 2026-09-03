@@ -127,6 +127,7 @@
   --font-mono: Geist Mono, ui-monospace, monospace;
   --letter-spacing: -0.01em;
   --spacing: 0.25rem;
+  --bg-tint: 7%;
   --shadow-2xs: 0px 2px 12px 0px hsl(222 28.0000% 14.0000% / 0.04);
   --shadow-xs: 0px 2px 12px 0px hsl(222 28.0000% 14.0000% / 0.04);
   --shadow-sm: 0px 2px 12px 0px hsl(222 28.0000% 14.0000% / 0.08), 0px 1px 2px -1px hsl(222 28.0000% 14.0000% / 0.08);
@@ -192,6 +193,7 @@
   --font-mono: Geist Mono, ui-monospace, monospace;
   --letter-spacing: -0.01em;
   --spacing: 0.25rem;
+  --bg-tint: 10%;
   --shadow-2xs: 0px 4px 12px 0px hsl(0 0% 10.1961% / 0.04);
   --shadow-xs: 0px 4px 12px 0px hsl(0 0% 10.1961% / 0.04);
   --shadow-sm: 0px 4px 12px 0px hsl(0 0% 10.1961% / 0.08), 0px 1px 2px -1px hsl(0 0% 10.1961% / 0.08);
@@ -209,10 +211,23 @@
   body {
     @apply bg-background text-foreground;
     letter-spacing: var(--tracking-normal);
+    background-image: linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--primary) var(--bg-tint), transparent),
+      transparent 420px
+    );
   }
   html {
     @apply font-sans;
   }
+}
+
+.header-surface {
+  background-image: linear-gradient(
+    115deg,
+    color-mix(in oklch, var(--primary), white 6%),
+    color-mix(in oklch, var(--primary), black 7%) 72%
+  );
 }
 
 .note-editor .tiptap {

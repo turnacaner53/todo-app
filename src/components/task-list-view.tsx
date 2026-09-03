@@ -19,6 +19,7 @@ import {
   clearCompletedTodos,
   deleteTodo,
   moveTodo,
+  moveTodoToEnd,
   renameList,
   renameTodo,
   setListColor,
@@ -184,7 +185,10 @@ function TaskListView({ list, onBack }: { list: TaskList; onBack: () => void }) 
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div
             className="h-full rounded-full bg-primary transition-all duration-500"
-            style={{ width: `${progress}%` }}
+            style={{
+              width: `${progress}%`,
+              ...(list.color ? { backgroundColor: list.color } : {}),
+            }}
           />
         </div>
       </div>
@@ -229,7 +233,22 @@ function TaskListView({ list, onBack }: { list: TaskList; onBack: () => void }) 
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto border-t border-border">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto border-t border-border"
+        onDragOver={(e) => {
+          if (!draggingId) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = "move"
+        }}
+        onDrop={(e) => {
+          if (!draggingId) return
+          e.preventDefault()
+          const el = document.elementFromPoint(e.clientX, e.clientY)
+          if (el?.closest("[data-todo-id]")) return
+          moveTodoToEnd(list.id, draggingId)
+          setDraggingId(null)
+        }}
+      >
         {visibleTodos.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
             <div className="flex size-12 items-center justify-center rounded-full bg-muted">

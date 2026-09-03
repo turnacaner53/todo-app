@@ -35,9 +35,9 @@ function AppHeader() {
   }
 
   return (
-    <header className="flex items-center justify-between gap-3 border-b border-primary-foreground/20 bg-primary px-4 pb-4 pt-2 text-primary-foreground sm:px-6">
+    <header className="header-surface flex items-center justify-between gap-3 border-b border-primary-foreground/20 bg-primary px-4 pb-4 pt-2 text-primary-foreground shadow-sm sm:px-6">
       <div className="flex items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-xl bg-background text-foreground shadow-sm">
+        <div className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-background to-background/85 text-foreground shadow-sm ring-1 ring-black/5">
           <ListTodo className="size-4" />
         </div>
         <div>
