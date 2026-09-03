@@ -111,6 +111,7 @@ export default function Home() {
                 list={list}
                 isDragging={dragging?.kind === "list" && dragging.id === list.id}
                 onOpen={(id) => router.push(`/list/${id}`)}
+                onTrash={(id) => setPendingTrash({ kind: "list", id })}
                 onDragStart={(id) => setDragging({ kind: "list", id })}
                 onDragEnd={() => {
                   setDragging(null)
@@ -125,6 +126,7 @@ export default function Home() {
                 note={note}
                 isDragging={dragging?.kind === "note" && dragging.id === note.id}
                 onOpen={(id) => router.push(`/note/${id}`)}
+                onTrash={(id) => setPendingTrash({ kind: "note", id })}
                 onDragStart={(id) => setDragging({ kind: "note", id })}
                 onDragEnd={() => {
                   setDragging(null)
@@ -151,7 +153,7 @@ export default function Home() {
                 type="button"
                 variant="ghost"
                 size="xs"
-                className="text-muted-foreground hover:text-destructive"
+                className="text-muted-foreground hover:text-destructive dark:hover:text-red-400"
                 onClick={clearBothTrashes}
               >
                 Empty trash
@@ -194,7 +196,7 @@ export default function Home() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Delete ${item.title} forever`}
-                    className="hover:text-destructive"
+                    className="hover:text-destructive dark:hover:text-red-400"
                     onClick={() => purgeTrashList(item.id)}
                   >
                     <X className="size-3.5 text-muted-foreground" />
@@ -229,7 +231,7 @@ export default function Home() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Delete ${item.title} forever`}
-                    className="hover:text-destructive"
+                    className="hover:text-destructive dark:hover:text-red-400"
                     onClick={() => purgeTrashNote(item.id)}
                   >
                     <X className="size-3.5 text-muted-foreground" />
@@ -261,7 +263,7 @@ export default function Home() {
           onClick={() => setTrashOpen((open) => !open)}
         >
           <Trash2
-            className={`size-6 ${trashHover ? "text-destructive" : ""}`}
+            className={`size-6 ${trashHover ? "text-destructive dark:text-red-400" : ""}`}
           />
           {trashCount > 0 && (
             <span className="absolute -top-1 -right-1 flex min-w-4.5 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-semibold text-white">

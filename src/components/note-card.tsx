@@ -2,7 +2,9 @@
 
 import { GripVertical, StickyNote } from "lucide-react"
 
+import { CardActionsBar } from "@/components/card-actions-bar"
 import { listTintStyle } from "@/lib/list-colors"
+import { copyNote, setNoteColor } from "@/lib/todo-store"
 import type { Note } from "@/lib/todo-store"
 import { formatDateTime } from "@/lib/utils"
 
@@ -10,6 +12,7 @@ interface NoteCardProps {
   note: Note
   isDragging: boolean
   onOpen: (id: string) => void
+  onTrash: (id: string) => void
   onDragStart: (id: string) => void
   onDragEnd: () => void
 }
@@ -35,6 +38,7 @@ function NoteCard({
   note,
   isDragging,
   onOpen,
+  onTrash,
   onDragStart,
   onDragEnd,
 }: NoteCardProps) {
@@ -53,30 +57,41 @@ function NoteCard({
         isDragging ? "opacity-40" : ""
       }`}
     >
-      <button
-        type="button"
-        onClick={() => onOpen(note.id)}
-        className="w-full cursor-grab rounded-2xl border border-border bg-card p-5 text-left text-card-foreground shadow-sm transition hover:border-primary/30 hover:shadow-md active:cursor-grabbing"
+      <div
+        className="rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition hover:border-primary/30 hover:shadow-md"
         style={listTintStyle(note.color, 18)}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50" />
-            <StickyNote className="size-3.5 shrink-0 text-primary" />
-            <h3 className="truncate text-sm font-semibold">{note.title}</h3>
+        <button
+          type="button"
+          onClick={() => onOpen(note.id)}
+          className="w-full cursor-grab p-5 text-left active:cursor-grabbing"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50" />
+              <StickyNote className="size-3.5 shrink-0 text-primary" />
+              <h3 className="truncate text-sm font-semibold">{note.title}</h3>
+            </div>
           </div>
-        </div>
-        {preview ? (
-          <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
-            {preview}
+          {preview ? (
+            <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+              {preview}
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-muted-foreground">Empty note</p>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">
+            Created {formatDateTime(note.createdAt)}
           </p>
-        ) : (
-          <p className="mt-2 text-xs text-muted-foreground">Empty note</p>
-        )}
-        <p className="mt-2 text-xs text-muted-foreground">
-          Created {formatDateTime(note.createdAt)}
-        </p>
-      </button>
+        </button>
+        <CardActionsBar
+          color={note.color}
+          title={note.title}
+          onSetColor={(c) => setNoteColor(note.id, c)}
+          onCopy={() => copyNote(note.id)}
+          onTrash={() => onTrash(note.id)}
+        />
+      </div>
     </div>
   )
 }

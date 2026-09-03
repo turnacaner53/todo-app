@@ -246,12 +246,25 @@ function NoteView({ note, onBack }: { note: Note; onBack: () => void }) {
       </div>
     </div>
 
-    <div
-      ref={colorPopupRef}
-      className="fixed right-4 top-28 z-40 flex flex-col items-center"
-    >
+    <div ref={colorPopupRef} className="fixed right-4 top-28 z-40">
+      <Button
+        variant="secondary"
+        size="icon"
+        aria-label="Pick note color"
+        aria-expanded={colorPopupOpen}
+        className="relative"
+        onClick={() => setColorPopupOpen((open) => !open)}
+      >
+        <PaintBucket className="size-4" />
+        {note.color && (
+          <span
+            className="absolute -bottom-1 -right-1 size-3.5 rounded-full border border-card"
+            style={{ backgroundColor: note.color }}
+          />
+        )}
+      </Button>
       {colorPopupOpen && (
-        <div className="mb-2 w-52 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-md">
+        <div className="absolute top-full right-0 mt-2 w-52 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-md">
           <p className="text-xs font-medium text-muted-foreground">Note color</p>
           <div className="mt-2 grid grid-cols-4 gap-2">
             {LIST_COLOR_PALETTE.map((c) => (
@@ -293,22 +306,6 @@ function NoteView({ note, onBack }: { note: Note; onBack: () => void }) {
           </div>
         </div>
       )}
-      <Button
-        variant="secondary"
-        size="icon"
-        aria-label="Pick note color"
-        aria-expanded={colorPopupOpen}
-        className="relative"
-        onClick={() => setColorPopupOpen((open) => !open)}
-      >
-        <PaintBucket className="size-4" />
-        {note.color && (
-          <span
-            className="absolute -bottom-1 -right-1 size-3.5 rounded-full border border-card"
-            style={{ backgroundColor: note.color }}
-          />
-        )}
-      </Button>
     </div>
     </>
   )

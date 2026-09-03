@@ -124,7 +124,7 @@ function TodoItem({
             variant="ghost"
             size="icon-sm"
             aria-label={`Delete ${todo.title}`}
-            className="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-destructive"
+            className="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-destructive dark:hover:text-red-400"
             onClick={() => onDelete(todo.id)}
           >
             <Trash2 className="size-3.5 text-muted-foreground" />

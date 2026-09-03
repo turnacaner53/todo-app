@@ -419,6 +419,23 @@ function addList(title: string): string {
   return list.id
 }
 
+function copyList(listId: string): string | null {
+  const list = snapshot.find((l) => l.id === listId)
+  if (!list) return null
+  const copy: TaskList = {
+    id: newId(),
+    title: `${list.title} - copy`,
+    createdAt: Date.now(),
+    todos: list.todos.map((t) => ({ ...t, id: newId() })),
+    color: list.color,
+  }
+  const idx = snapshot.findIndex((l) => l.id === listId)
+  const next = [...snapshot]
+  next.splice(idx + 1, 0, copy)
+  updateStore(next)
+  return copy.id
+}
+
 function deleteList(id: string) {
   updateStore(snapshot.filter((l) => l.id !== id))
 }
@@ -612,6 +629,23 @@ function addNote(title: string): string {
   return note.id
 }
 
+function copyNote(noteId: string): string | null {
+  const note = notesSnapshot.find((n) => n.id === noteId)
+  if (!note) return null
+  const copy: Note = {
+    id: newId(),
+    title: `${note.title} - copy`,
+    content: note.content,
+    createdAt: Date.now(),
+    color: note.color,
+  }
+  const idx = notesSnapshot.findIndex((n) => n.id === noteId)
+  const next = [...notesSnapshot]
+  next.splice(idx + 1, 0, copy)
+  updateNotesStore(next)
+  return copy.id
+}
+
 function renameNote(noteId: string, title: string) {
   updateNote(noteId, (n) => ({ ...n, title }))
 }
@@ -668,6 +702,7 @@ export {
   useNoteTrash,
   useStoreHydrated,
   addList,
+  copyList,
   deleteList,
   addTodo,
   toggleTodo,
@@ -687,6 +722,7 @@ export {
   emptyListTrash,
   clearCompletedTodos,
   addNote,
+  copyNote,
   renameNote,
   setNoteColor,
   updateNoteContent,
