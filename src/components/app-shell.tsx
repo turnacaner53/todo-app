@@ -9,9 +9,6 @@ function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex h-dvh flex-col overflow-hidden">
       <AppHeader />
       {children}
-      <footer className="border-t border-border bg-secondary py-3 text-center text-xs text-secondary-foreground">
-        A simple todo app
-      </footer>
     </div>
   )
 }

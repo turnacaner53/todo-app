@@ -35,24 +35,47 @@ function AppHeader() {
   }
 
   return (
-    <header className="header-surface flex items-center justify-between gap-3 border-b border-primary-foreground/20 bg-primary px-4 pb-4 pt-2 text-primary-foreground shadow-sm sm:px-6">
-      <div className="flex items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-background to-background/85 text-foreground shadow-sm ring-1 ring-black/5">
-          <ListTodo className="size-4" />
+    <header className="header-surface relative flex items-center justify-between gap-3 overflow-hidden border-b border-primary-foreground/15 px-4 pb-4 pt-2 text-primary-foreground shadow-lg sm:px-6"
+      style={{
+        backgroundImage:
+          "linear-gradient(135deg, color-mix(in oklab, var(--primary) 96%, black) 0%, var(--primary) 55%, oklch(0.55 0.16 264) 100%)",
+      }}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-16 -top-24 size-72 rounded-full bg-white/10 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-24 left-1/4 size-64 rounded-full bg-sky-300/10 blur-3xl"
+      />
+
+      <div className="relative flex items-center gap-3">
+        <div className="flex size-10 items-center justify-center rounded-xl bg-white/15 shadow-md ring-1 ring-white/25 backdrop-blur-sm">
+          <ListTodo className="size-5 text-white" />
         </div>
         <div>
-          <h1 className="text-lg font-semibold leading-tight">Todo</h1>
-          <span className="block text-xs text-primary-foreground/60">
+          <h1 className="text-lg font-bold leading-tight tracking-wide">Todo</h1>
+          <span className="block text-xs font-medium text-white/65">
             {mounted ? todayLabel() : "\u00A0"}
           </span>
         </div>
       </div>
-      <div className="flex items-center gap-2">
-        <Button variant="secondary" onClick={startNewList}>
+
+      <div className="relative flex items-center gap-2">
+        <Button
+          variant="ghost"
+          className="bg-white/10 text-primary-foreground shadow-sm ring-1 ring-white/15 hover:bg-white/20 hover:text-primary-foreground"
+          onClick={startNewList}
+        >
           <Plus className="size-4" />
           <span className="hidden sm:inline">New task list</span>
         </Button>
-        <Button variant="secondary" onClick={startNewNote}>
+        <Button
+          variant="ghost"
+          className="bg-white/10 text-primary-foreground shadow-sm ring-1 ring-white/15 hover:bg-white/20 hover:text-primary-foreground"
+          onClick={startNewNote}
+        >
           <StickyNote className="size-4" />
           <span className="hidden sm:inline">New note</span>
         </Button>

@@ -319,7 +319,7 @@ export default function Home() {
 
       <div
         ref={trashPopupRef}
-        className="fixed right-5 bottom-16 z-40 flex flex-col items-end"
+        className="fixed right-4 bottom-4 z-40 flex flex-col items-end"
       >
         {trashOpen && (
           <div className="mb-2 w-80 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-md animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 fill-mode-both duration-150">
