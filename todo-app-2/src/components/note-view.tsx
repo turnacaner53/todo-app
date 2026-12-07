@@ -227,7 +227,7 @@ export function NoteView({ noteId }: { noteId: string }) {
             >
               <SelectValue placeholder="Size" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="border-border bg-popover text-popover-foreground">
               {FONT_ITEMS.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
                   {item.label}

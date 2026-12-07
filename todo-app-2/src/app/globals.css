@@ -11,6 +11,8 @@
   --card-foreground: oklch(0.23 0.0038 106.6929);
   --muted: oklch(0.9651 0.0074 80.721);
   --muted-foreground: oklch(0.5363 0.0092 106.7047);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.23 0.0038 106.6929);
   --border: oklch(0.9193 0.0099 87.474);
   --accent: oklch(0.8778 0.1383 86.192);
   --accent-foreground: oklch(0.2931 0 0);
@@ -27,6 +29,8 @@
   --card-foreground: oklch(0.9947 0.0184 113.3256);
   --muted: oklch(0.2774 0.0126 113.8229);
   --muted-foreground: oklch(0.843 0.0069 115.729);
+  --popover: oklch(0.2064 0.0079 118.5024);
+  --popover-foreground: oklch(0.9947 0.0184 113.3256);
   --border: oklch(0.321 0.0155 112.4223);
   --accent: oklch(0.6135 0.0928 91.0451);
   --accent-foreground: oklch(0.9538 0.0606 90.7912);
@@ -45,6 +49,8 @@
   --color-border: var(--border);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-sidebar: var(--sidebar);
   --color-danger: var(--danger);
   --radius-lg: var(--radius);
@@ -62,6 +68,33 @@ body {
 a {
   color: inherit;
   text-decoration: inherit;
+}
+
+/* Slim, theme-colored scrollbars everywhere */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* UI SDK keeps CommandEmpty mounted; hide it while it holds no message */
+[data-slot="command-empty"]:empty {
+  display: none;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-button {
+  background: transparent;
+  display: none;
 }
 
 [data-slot="item"][data-dragging] {

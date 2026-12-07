@@ -116,7 +116,7 @@ export function TodoItem({
             <CalendarIcon className="size-3.5" />
           </DatePickerTrigger>
         </div>
-        <DatePickerContent />
+        <DatePickerContent className="border-border bg-popover text-popover-foreground" />
       </DatePicker>
       <Menu
         items={PRIORITIES.map((p) => ({ value: p.value, label: p.label }))}
@@ -128,7 +128,7 @@ export function TodoItem({
         >
           <Flag className="size-3.5" />
         </MenuTrigger>
-        <MenuContent>
+        <MenuContent className="border-border bg-popover text-popover-foreground">
           {PRIORITIES.map((p) => (
             <MenuItem key={p.value} value={p.value}>
               {p.label}
